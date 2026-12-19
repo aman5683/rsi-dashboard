@@ -75,15 +75,28 @@ def scan(index_name: str) -> pd.DataFrame:
 
 st.title("📉 RSI Oversold Dashboard")
 c1, c2, c3, c4 = st.columns([3, 1, 1.5, 1])
-index_name = c1.radio("Index", list(INDEXES), horizontal=True)
+selected = c1.multiselect("Index", list(INDEXES), default=["Nifty 50"])
 threshold = c2.number_input("RSI below", 5, 50, 35)
 vwap_mode = c3.selectbox("VWAP filter", ["Any", "Price below VWAP", "Price above VWAP"])
 if c4.button("⟳ Refresh", use_container_width=True):
     scan.clear()
 
 try:
+    if not selected:
+        st.info("Kam se kam ek index chuniye.")
+        st.stop()
+    index_name = ", ".join(selected)
     with st.spinner(f"Scanning {index_name}…"):
-        df = scan(index_name)
+        parts = []
+        for ix in selected:
+            part = scan(ix).copy()
+            part["Index"] = ix
+            parts.append(part)
+        df = pd.concat(parts, ignore_index=True)
+        agg = {c: "first" for c in df.columns if c not in ("Symbol", "Index")}
+        agg["Index"] = lambda x: ", ".join(x)
+        df = df.groupby("Symbol", as_index=False).agg(agg)
+        df = df[["Symbol", "Company", "Index"] + [c for c in df.columns if c not in ("Symbol", "Company", "Index")]]
     out = df[df["RSI (14)"] < threshold]
     if vwap_mode == "Price below VWAP":
         out = out[out["vs VWAP %"] < 0]
